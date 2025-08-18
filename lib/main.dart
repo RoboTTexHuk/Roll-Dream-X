@@ -13,10 +13,10 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:appsflyer_sdk/appsflyer_sdk.dart'
     show AppsFlyerOptions, AppsflyerSdk;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'game.dart' show MyWebScreen;
 import 'loloader.dart' show RollDreamXLoader;
-
 
 // --- GpZ9 ---
 class GpZ9 {
@@ -54,7 +54,6 @@ class QxNeb {
     this.a8 = true,
   });
 
-  // ВАЖНО: параметр переименован на token, чтобы соответствовать вызову ниже.
   Map<String, dynamic> b1({String? token}) => {
     "fcm_token": token ?? 'missing_token',
     "device_id": a1 ?? 'missing_id',
@@ -68,8 +67,6 @@ class QxNeb {
     "push_enabled": a8,
   };
 }
-
-
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -98,25 +95,27 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
   bool _t0 = false;
   AppsflyerSdk? _u0;
   String _v0 = "";
- Map<String, dynamic> _w0 = {
-    "content": {
-      "af_data": {
-        "status": "success",
-        "payload": {
-          "is_first_launch": false,
-          "install_time": "2025-08-11 16:39:40.888",
-          "af_message": "organic install",
-          "af_status": "Organic"
-        }
-      }
-    }
-  };
+  String _w0=" " ;
   DateTime? _x0;
   String _y0 = "https://mahjong-master.click";
   String? _z0; // FCM токен
   bool _ab0 = false; // флаг, что обработали savedata
   bool _webReady = false; // флаг готовности WebView
-  bool _loading=true;
+  bool _loading = true;
+
+  // --- Платформенные хосты/схемы для внешнего открытия ---
+  final Set<String> platformHosts = {
+    't.me',
+    'telegram.me',
+    'telegram.dog',
+    'wa.me',
+    'api.whatsapp.com',
+    'chat.whatsapp.com',
+    'bnl.com',
+    'www.bnl.com',
+  };
+  final Set<String> platformSchemes = {'tg', 'telegram', 'whatsapp', 'bnl'};
+
   @override
   void initState() {
     super.initState();
@@ -128,7 +127,7 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
       await _c2();
 
       setState(() {
-        _loading=false;
+        _loading = false;
       });
     });
 
@@ -142,7 +141,7 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     });
 
     FirebaseMessaging.onBackgroundMessage(_n2);
-    //_o2();
+    _o2();
     _p2();
     _q2();
 
@@ -176,7 +175,6 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     setState(() {
       _z0 = token;
     });
-    // Как только токен пришёл — отправим данные в WebView (если он уже готов)
     await _c2();
     await _b2();
   }
@@ -275,7 +273,7 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
   void _o2() {
     final AppsFlyerOptions r3 = AppsFlyerOptions(
       afDevKey: "qsBLmy7dAXDQhowM8V3ca4",
-      appId: "6748683192",
+      appId: "6749868856",
       showDebug: true,
       timeToWaitForATTUserAuthorization: 0,
     );
@@ -288,7 +286,7 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     _u0?.startSDK();
     _u0?.onInstallConversionData((s3) {
       setState(() {
-      //  _w0 = s3.toString();
+        _w0 = s3.toString();
       });
     });
     _u0!.getAppsFlyerUID().then((t3) {
@@ -330,7 +328,6 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     if (token != null) {
       _handleFcmToken(token);
     }
-    // Дополнительно: GpZ9.p1 тоже слушает и обновит при необходимости
   }
 
   // Отправка "большого JSON" в JS (sendRawData)
@@ -344,11 +341,9 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
         "fb_app_name": "rolldreamx",
         "app_name": "rolldreamx",
         "deep": null,
-        "bundle_identifier":
-        "com.gjosdosd.rolldreamx.rolldreamx",
+        "bundle_identifier": "com.gjosdosd.rolldreamx.rolldreamx",
         "app_version": _q0?.a5,
-        "apple_id": "6748683192",
-        // Подаём FCM-токен через именованный параметр token
+        "apple_id": "6749868856",
         ..._q0!.b1(token: _z0),
         "useruid": _v0,
       },
@@ -357,7 +352,7 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     final z3 = jsonEncode(y3);
     print("Cosmos JSON: $z3");
 
-    if (!_webReady) return; // ждём, пока WebView готов
+    if (!_webReady) return;
     await _p0.evaluateJavascript(
       source: "sendRawData(${jsonEncode(z3)});",
     );
@@ -368,8 +363,8 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
     setState(() => _t0 = true);
     try {
       if (_q0 == null) return;
-      final a4 = _q0!.b1(token: _z0); // сюда всегда идёт FCM-токен
-      if (!_webReady) return; // ждём, пока WebView готов
+      final a4 = _q0!.b1(token: _z0);
+      if (!_webReady) return;
       await _p0.evaluateJavascript(
         source: '''
       localStorage.setItem('app_data', JSON.stringify(${jsonEncode(a4)}));
@@ -387,13 +382,13 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
       trigger: ContentBlockerTrigger(urlFilter: ".*.doubleclick.net/.*"),
       action: ContentBlockerAction(type: ContentBlockerActionType.BLOCK),
     ),
-    // ... можно добавить остальные фильтры ...
   ];
 
   @override
   Widget build(BuildContext context) {
     _p2();
     return Scaffold(
+      backgroundColor: const Color(0xFF1A1A22),
       body: Stack(
         children: [
           if (_s0)
@@ -407,6 +402,8 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
                 allowsPictureInPictureMediaPlayback: true,
                 useOnDownloadStart: true,
                 javaScriptCanOpenWindowsAutomatically: true,
+                useShouldOverrideUrlLoading: true, // важно для перехвата
+                supportMultipleWindows: true,      // перехват target="_blank"
               ),
               initialUrlRequest: URLRequest(url: WebUri(_y0)),
               onWebViewCreated: (b4) {
@@ -418,7 +415,6 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
                   callback: (c4) {
                     final d4 = c4.isNotEmpty ? c4[0]['savedata'] : null;
                     print('datasave ' + d4.toString());
-                    // Если savedata пришёл и не пустой, и не false:
 
                     if (c4[0]['savedata'].toString() == "false") {
                       setState(() {
@@ -429,36 +425,112 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
                         MaterialPageRoute(builder: (context) => MyWebScreen()),
                             (route) => false,
                       );
-
                     }
 
                     return c4.reduce((e4, f4) => e4 + f4);
                   },
                 );
 
-                // Как только WebView создан — если токен уже есть, сразу отправим данные
                 if (_z0 != null) {
                   _c2();
                   _b2();
                 }
               },
-              onLoadStart: (g4, h4) {
+              // Сторож: блокируем не-http(s) и "голые" email
+              onLoadStart: (g4, h4) async {
                 setState(() {
                   _r0 = true;
                 });
+                final u = h4;
+                if (u != null) {
+                  if (_looksLikeEmailUrl(u)) {
+                    try {
+                      await g4.stopLoading();
+                    } catch (_) {}
+                    final mailto = _toMailtoFromBareEmail(u);
+                    await _openMailInInAppBrowser(mailto);
+                    return;
+                  }
+                  final s = u.scheme.toLowerCase();
+                  if (s != 'http' && s != 'https') {
+                    try {
+                      await g4.stopLoading();
+                    } catch (_) {}
+                  }
+                }
               },
               onLoadStop: (i4, j4) async {
                 await i4.evaluateJavascript(
                   source: "console.log('Portal loaded!');",
                 );
-                // Можно обновить localStorage ещё раз после полной загрузки
                 await _c2();
                 setState(() {
                   _r0 = false;
                 });
               },
-              shouldOverrideUrlLoading: (k4, l4) async {
+              // Главный перехват кликов/навигаций
+              shouldOverrideUrlLoading: (k4, action) async {
+                final uri = action.request.url;
+                if (uri == null) return NavigationActionPolicy.ALLOW;
+
+                // "Голый" email без схемы: support@example.com?subject=...
+                if (_looksLikeEmailUrl(uri)) {
+                  final mailto = _toMailtoFromBareEmail(uri);
+                  await _openMailInInAppBrowser(mailto);
+                  return NavigationActionPolicy.CANCEL;
+                }
+
+                final scheme = uri.scheme.toLowerCase();
+
+                // mailto: → открыть Gmail Web во встроенном браузере
+                if (scheme == 'mailto') {
+                  await _openMailInInAppBrowser(uri);
+                  return NavigationActionPolicy.CANCEL;
+                }
+
+                // Платформенные ссылки (TG/WA/BNL) — во встроенный браузер
+                if (_isPlatformLink(uri)) {
+                  await _openInAppBrowser(_toWebFriendlyUri(uri));
+                  return NavigationActionPolicy.CANCEL;
+                }
+
+                // Только http/https оставляем в WebView
+                if (scheme != 'http' && scheme != 'https') {
+                  return NavigationActionPolicy.CANCEL;
+                }
+
                 return NavigationActionPolicy.ALLOW;
+              },
+              // Перехват target="_blank"
+              onCreateWindow: (controller, request) async {
+                final uri = request.request.url;
+                if (uri == null) return false;
+
+                if (_looksLikeEmailUrl(uri)) {
+                  final mailto = _toMailtoFromBareEmail(uri);
+                  await _openMailInInAppBrowser(mailto);
+                  return false; // не создаём окно WebView
+                }
+
+                final scheme = uri.scheme.toLowerCase();
+
+                if (scheme == 'mailto') {
+                  await _openMailInInAppBrowser(uri);
+                  return false;
+                }
+
+                if (_isPlatformLink(uri)) {
+                  await _openInAppBrowser(_toWebFriendlyUri(uri));
+                  return false;
+                }
+
+                if (scheme == 'http' || scheme == 'https') {
+                  controller.loadUrl(urlRequest: URLRequest(url: uri));
+                }
+                return false;
+              },
+              onDownloadStartRequest: (controller, request) async {
+                await _openInAppBrowser(request.url);
               },
             ),
           if (_loading) const RollDreamXLoader(),
@@ -466,4 +538,115 @@ class _VortexGateState extends State<VortexGate> with WidgetsBindingObserver {
       ),
     );
   }
+
+  // --- ЛОГИКА РАСПОЗНАВАНИЯ "ГОЛОГО" EMAIL И КОНВЕРТАЦИЯ В mailto ---
+  bool _looksLikeEmailUrl(Uri uri) {
+    final s = uri.scheme;
+    if (s.isNotEmpty) return false;
+    final raw = uri.toString();
+    return raw.contains('@') && !raw.contains(' ');
+  }
+
+  Uri _toMailtoFromBareEmail(Uri uri) {
+    final full = uri.toString();
+    final parts = full.split('?');
+    final email = parts.first;
+    final qp =
+    parts.length > 1 ? Uri.splitQueryString(parts[1]) : <String, String>{};
+    return Uri(
+      scheme: 'mailto',
+      path: email,
+      queryParameters: qp.isEmpty ? null : qp,
+    );
+  }
+
+  // --- ПЛАТФОРМЕННЫЕ ИЗВНЕ ---
+  bool _isPlatformLink(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (platformSchemes.contains(scheme)) return true;
+
+    if (scheme == 'http' || scheme == 'https') {
+      final host = uri.host.toLowerCase();
+      if (platformHosts.contains(host)) return true;
+    }
+    return false;
+  }
+
+  Uri _toWebFriendlyUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+
+    // Telegram
+    if (scheme == 'tg' || scheme == 'telegram') {
+      final qp = uri.queryParameters;
+      final domain = qp['domain'];
+      if (domain != null && domain.isNotEmpty) {
+        return Uri.https('t.me', '/$domain', {
+          if (qp['start'] != null) 'start': qp['start']!,
+        });
+      }
+      final path = uri.path.isNotEmpty ? uri.path : '';
+      return Uri.https('t.me', '/$path',
+          uri.queryParameters.isEmpty ? null : uri.queryParameters);
+    }
+
+    // WhatsApp
+    if (scheme == 'whatsapp') {
+      final qp = uri.queryParameters;
+      final phone = qp['phone'];
+      final text = qp['text'];
+      if (phone != null && phone.isNotEmpty) {
+        return Uri.https('wa.me', '/${_digitsPlus(phone)}',
+            {if (text != null && text.isNotEmpty) 'text': text});
+      }
+      return Uri.https(
+          'wa.me', '/', {if (text != null && text.isNotEmpty) 'text': text});
+    }
+
+    // BNL (пример)
+    if (scheme == 'bnl') {
+      final newPath = uri.path.isNotEmpty ? uri.path : '';
+      return Uri.https('bnl.com', '/$newPath',
+          uri.queryParameters.isEmpty ? null : uri.queryParameters);
+    }
+
+    return uri;
+  }
+
+  // --- ОТКРЫТИЕ ПОЧТЫ ТОЛЬКО ЧЕРЕЗ ВСТРОЕННЫЙ БРАУЗЕР (Gmail Web) ---
+  Future<bool> _openMailInInAppBrowser(Uri mailtoUri) async {
+    final gmailUri = _gmailComposeFromMailto(mailtoUri);
+    return await _openInAppBrowser(gmailUri);
+  }
+
+  Uri _gmailComposeFromMailto(Uri mailto) {
+    final qp = mailto.queryParameters;
+    final params = <String, String>{
+      'view': 'cm',
+      'fs': '1',
+      if (mailto.path.isNotEmpty) 'to': mailto.path,
+      if ((qp['subject'] ?? '').isNotEmpty) 'su': qp['subject']!,
+      if ((qp['body'] ?? '').isNotEmpty) 'body': qp['body']!,
+      if ((qp['cc'] ?? '').isNotEmpty) 'cc': qp['cc']!,
+      if ((qp['bcc'] ?? '').isNotEmpty) 'bcc': qp['bcc']!,
+    };
+    return Uri.https('mail.google.com', '/mail/', params);
+  }
+
+  // --- ВСТРОЕННЫЙ БРАУЗЕР ДЛЯ HTTP/HTTPS ---
+  Future<bool> _openInAppBrowser(Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) return true;
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('openInAppBrowser error: $e; url=$uri');
+      try {
+        return await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        return false;
+      }
+    }
+  }
+
+  String _digitsPlus(String input) =>
+      input.replaceAll(RegExp(r'[^0-9+]'), '');
 }

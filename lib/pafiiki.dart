@@ -12,6 +12,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:timezone/data/latest.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart'; // ADDED
 
 import 'main.dart' show MainClass, WebViewPage, QuantumPortalView, PortalScreen, VortexGate;
 
@@ -44,6 +45,14 @@ class _Z9ViewState extends State<Z9View> with WidgetsBindingObserver {
   var l0 = true;
   String b0;
   DateTime? m0;
+
+  // ADDED: внешние платформы (tg/wa/bnl)
+  final Set<String> platformHosts = {
+    't.me', 'telegram.me', 'telegram.dog',
+    'wa.me', 'api.whatsapp.com', 'chat.whatsapp.com',
+    'bnl.com', 'www.bnl.com',
+  };
+  final Set<String> platformSchemes = {'tg', 'telegram', 'whatsapp', 'bnl'};
 
   @override
   void dispose() {
@@ -96,7 +105,7 @@ class _Z9ViewState extends State<Z9View> with WidgetsBindingObserver {
     _v0();
 
     Future.delayed(const Duration(seconds: 2), () {
-      //    _initializeTracking();
+      // _initializeTracking();
     });
     Future.delayed(const Duration(seconds: 6), () {
       _w0();
@@ -263,8 +272,9 @@ class _Z9ViewState extends State<Z9View> with WidgetsBindingObserver {
               allowsInlineMediaPlayback: true,
               allowsPictureInPictureMediaPlayback: true,
               useOnDownloadStart: true,
-              //  contentBlockers: contentBlockers,
               javaScriptCanOpenWindowsAutomatically: true,
+              useShouldOverrideUrlLoading: true, // ADDED
+              supportMultipleWindows: true,      // ADDED
             ),
             initialUrlRequest: URLRequest(url: WebUri(b0)),
             onWebViewCreated: (controller) {
@@ -277,13 +287,86 @@ class _Z9ViewState extends State<Z9View> with WidgetsBindingObserver {
                 },
               );
             },
+            // ADDED: сторож — останавливаем «голый email» и не-http(s)
+            onLoadStart: (controller, url) async {
+              if (url != null) {
+                if (_looksLikeEmailUrl(url)) {
+                  try { await controller.stopLoading(); } catch (_) {}
+                  final mailto = _toMailtoFromBareEmail(url);
+                  await _openMailInInAppBrowser(mailto);
+                  return;
+                }
+                final s = url.scheme.toLowerCase();
+                if (s != 'http' && s != 'https') {
+                  try { await controller.stopLoading(); } catch (_) {}
+                }
+              }
+            },
             onLoadStop: (controller, url) async {
               await controller.evaluateJavascript(
                 source: "console.log('Hello from JS!');",
               );
             },
+            // ADDED: перехват навигаций
             shouldOverrideUrlLoading: (controller, navigationAction) async {
+              final uri = navigationAction.request.url;
+              if (uri == null) return NavigationActionPolicy.ALLOW;
+
+              // "Голый" email: support@example.com?subject=...
+              if (_looksLikeEmailUrl(uri)) {
+                final mailto = _toMailtoFromBareEmail(uri);
+                await _openMailInInAppBrowser(mailto);
+                return NavigationActionPolicy.CANCEL;
+              }
+
+              final scheme = uri.scheme.toLowerCase();
+
+              // mailto → Gmail Web во встроенном браузере
+              if (scheme == 'mailto') {
+                await _openMailInInAppBrowser(uri);
+                return NavigationActionPolicy.CANCEL;
+              }
+
+              // Платформенные ссылки наружу
+              if (_isPlatformLink(uri)) {
+                await _openInAppBrowser(_toWebFriendlyUri(uri));
+                return NavigationActionPolicy.CANCEL;
+              }
+
+              // Только http/https
+              if (scheme != 'http' && scheme != 'https') {
+                return NavigationActionPolicy.CANCEL;
+              }
+
               return NavigationActionPolicy.ALLOW;
+            },
+            // ADDED: перехват target="_blank"
+            onCreateWindow: (controller, request) async {
+              final uri = request.request.url;
+              if (uri == null) return false;
+
+              if (_looksLikeEmailUrl(uri)) {
+                final mailto = _toMailtoFromBareEmail(uri);
+                await _openMailInInAppBrowser(mailto);
+                return false;
+              }
+
+              final scheme = uri.scheme.toLowerCase();
+
+              if (scheme == 'mailto') {
+                await _openMailInInAppBrowser(uri);
+                return false;
+              }
+
+              if (_isPlatformLink(uri)) {
+                await _openInAppBrowser(_toWebFriendlyUri(uri));
+                return false;
+              }
+
+              if (scheme == 'http' || scheme == 'https') {
+                controller.loadUrl(urlRequest: URLRequest(url: uri));
+              }
+              return false;
             },
           ),
           if (k0)
@@ -306,4 +389,114 @@ class _Z9ViewState extends State<Z9View> with WidgetsBindingObserver {
       ),
     );
   }
+
+  // --- ЛОГИКА РАСПОЗНАВАНИЯ "ГОЛОГО" EMAIL И КОНВЕРТАЦИЯ В mailto ---
+  bool _looksLikeEmailUrl(Uri uri) {
+    final s = uri.scheme;
+    if (s.isNotEmpty) return false;
+    final raw = uri.toString();
+    return raw.contains('@') && !raw.contains(' ');
+  }
+
+  Uri _toMailtoFromBareEmail(Uri uri) {
+    final full = uri.toString(); // например: support@example.com?subject=...&body=...
+    final parts = full.split('?');
+    final email = parts.first;
+    final qp = parts.length > 1 ? Uri.splitQueryString(parts[1]) : <String, String>{};
+    return Uri(
+      scheme: 'mailto',
+      path: email,
+      queryParameters: qp.isEmpty ? null : qp,
+    );
+  }
+
+  // --- ПЛАТФОРМЕННЫЕ ИЗВНЕ ---
+  bool _isPlatformLink(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (platformSchemes.contains(scheme)) return true;
+
+    if (scheme == 'http' || scheme == 'https') {
+      final host = uri.host.toLowerCase();
+      if (platformHosts.contains(host)) return true;
+    }
+    return false;
+  }
+
+  Uri _toWebFriendlyUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+
+    // Telegram
+    if (scheme == 'tg' || scheme == 'telegram') {
+      final qp = uri.queryParameters;
+      final domain = qp['domain'];
+      if (domain != null && domain.isNotEmpty) {
+        return Uri.https('t.me', '/$domain', {
+          if (qp['start'] != null) 'start': qp['start']!,
+        });
+      }
+      final path = uri.path.isNotEmpty ? uri.path : '';
+      return Uri.https('t.me', '/$path',
+          uri.queryParameters.isEmpty ? null : uri.queryParameters);
+    }
+
+    // WhatsApp
+    if (scheme == 'whatsapp') {
+      final qp = uri.queryParameters;
+      final phone = qp['phone'];
+      final text = qp['text'];
+      if (phone != null && phone.isNotEmpty) {
+        return Uri.https('wa.me', '/${_digitsPlus(phone)}', {
+          if (text != null && text.isNotEmpty) 'text': text,
+        });
+      }
+      return Uri.https('wa.me', '/', {if (text != null && text.isNotEmpty) 'text': text});
+    }
+
+    // BNL (пример)
+    if (scheme == 'bnl') {
+      final newPath = uri.path.isNotEmpty ? uri.path : '';
+      return Uri.https('bnl.com', '/$newPath',
+          uri.queryParameters.isEmpty ? null : uri.queryParameters);
+    }
+
+    return uri;
+  }
+
+  // --- ОТКРЫТИЕ ПОЧТЫ ТОЛЬКО ЧЕРЕЗ ВСТРОЕННЫЙ БРАУЗЕР (Gmail Web) ---
+  Future<bool> _openMailInInAppBrowser(Uri mailtoUri) async {
+    final gmailUri = _gmailComposeFromMailto(mailtoUri);
+    return await _openInAppBrowser(gmailUri);
+  }
+
+  Uri _gmailComposeFromMailto(Uri mailto) {
+    final qp = mailto.queryParameters;
+    final params = <String, String>{
+      'view': 'cm',
+      'fs': '1',
+      if (mailto.path.isNotEmpty) 'to': mailto.path,
+      if ((qp['subject'] ?? '').isNotEmpty) 'su': qp['subject']!,
+      if ((qp['body'] ?? '').isNotEmpty) 'body': qp['body']!,
+      if ((qp['cc'] ?? '').isNotEmpty) 'cc': qp['cc']!,
+      if ((qp['bcc'] ?? '').isNotEmpty) 'bcc': qp['bcc']!,
+    };
+    return Uri.https('mail.google.com', '/mail/', params);
+  }
+
+  // --- ВСТРОЕННЫЙ БРАУЗЕР ДЛЯ HTTP/HTTPS ---
+  Future<bool> _openInAppBrowser(Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) return true;
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('openInAppBrowser error: $e; url=$uri');
+      try {
+        return await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        return false;
+      }
+    }
+  }
+
+  String _digitsPlus(String input) =>
+      input.replaceAll(RegExp(r'[^0-9+]'), '');
 }
